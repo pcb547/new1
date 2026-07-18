@@ -36,6 +36,15 @@ h1 b{color:var(--txt)}
 .btn2{padding:8px 12px;font-size:12px;color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:7px;cursor:pointer}
 .tab .x{margin-left:7px;color:var(--faint);font-size:11px}
 .tab .x:hover{color:var(--put)}
+.guide{margin:2px 0 14px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+.guide summary{font-size:12.5px;color:var(--dim);cursor:pointer;user-select:none}
+.guide[open] summary{color:var(--txt);margin-bottom:10px}
+.guide table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.55}
+.guide th{text-align:left;color:var(--dim);font-weight:500;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.guide td{padding:7px 8px;border-bottom:1px solid var(--line);color:var(--txt);vertical-align:top}
+.guide tr:last-child td{border-bottom:0}
+.guide td:first-child{white-space:nowrap;color:var(--spot);font-weight:500}
+@media(max-width:560px){.guide table{font-size:11px}.guide th:nth-child(2),.guide td:nth-child(2){display:none}}
 .btn{margin-left:auto;padding:8px 14px;font-size:12px;font-weight:500;color:var(--bg);background:var(--spot);border:0;border-radius:7px;cursor:pointer}
 .btn:disabled{opacity:.45;cursor:wait}
 .auto{font-size:11px;color:var(--dim);display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
@@ -88,6 +97,22 @@ footer{margin-top:26px;font-size:10.5px;color:var(--faint);line-height:1.7}
 <div class="controls"><div class="expiries" id="expiries"></div></div>
 
 <div class="metrics" id="metrics"></div>
+<div class="metrics" id="metrics2"></div>
+
+<details class="guide">
+<summary>📖 지표 읽는 법 — 기준점 · 오르면 · 내리면</summary>
+<table>
+<tr><th>지표</th><th>기준점</th><th>오르면 / 위에 있으면</th><th>내리면 / 아래 있으면</th></tr>
+<tr><td>풋/콜 비율</td><td>1.0</td><td>풋 우세 = 하락 베팅·헤지 증가. 1.5↑는 공포 구간(역발상 반등 신호가 되기도)</td><td>0.7↓ 콜 우세 = 상승 추격. 0.5↓는 과열 주의</td></tr>
+<tr><td>풋 벽 ▼</td><td>풋 OI 최대 행사가</td><td>현재가가 벽 위 = 벽이 지지로 작동</td><td>벽 아래로 깨지면 딜러 헤지 매도가 터지며 하방 가속</td></tr>
+<tr><td>콜 벽 ▲</td><td>콜 OI 최대 행사가</td><td>벽 위로 넘으면 헤지 매수 유입, 상방 가속</td><td>벽 아래면 저항 뚜껑으로 작동</td></tr>
+<tr><td>맥스페인 ◎</td><td>옵션 매도자 이익 최대 지점</td><td>현재가보다 위에 있으면 만기일에 위로 끌어당기는 힘</td><td>아래 있으면 만기일에 아래로 끌어당기는 힘. 만기 임박할수록 강함</td></tr>
+<tr><td>ATM IV</td><td>대형주 30~40%, 지수 15~20%가 평시</td><td>80%↑ 극단 공포·실적/이벤트 반영. 옵션 매수 비쌈</td><td>낮으면 안정. 바닥권에서 IV 급락은 반등 안착 신호</td></tr>
+<tr><td>IV 스큐</td><td>0%p (풋−콜 IV)</td><td>+8%p↑ 하락 보험 수요 폭증 = 폭락 경계 구간</td><td>마이너스면 콜 추격 과열 (급등주 패턴)</td></tr>
+<tr><td>0DTE 비중</td><td>개별주 10~20%, 지수 40%+가 보통</td><td>비중 급등 + 풋 쏠림이면 마감 급변동 경계</td><td>낮으면 당일 만기 영향 미미</td></tr>
+<tr><td>OI 변화</td><td>전일 대비 증감</td><td>풋 OI 증가 = 새 하락 포지션 구축 중 (약세 지속)</td><td>풋 OI 감소 = 하락 베팅 청산 = 반등 연료</td></tr>
+</table>
+</details>
 <div class="mode" id="mode">
   <button data-m="volume" class="on">당일 거래량</button>
   <button data-m="oi">미결제약정 OI</button>
@@ -130,7 +155,7 @@ function parseChain(raw){
   for(const o of opts){
     const m=re.exec(o.option); if(!m)continue;
     const exp=m[1],cp=m[2],k=parseInt(m[3],10)/1000;
-    (byExp[exp]=byExp[exp]||[]).push({k,cp,v:o.volume||0,oi:o.open_interest||0});
+    (byExp[exp]=byExp[exp]||[]).push({k,cp,v:o.volume||0,oi:o.open_interest||0,iv:o.iv||0});
   }
   return {spot,ts:raw.timestamp,byExp};
 }
@@ -229,6 +254,46 @@ function render(){
     <div class="card"><div class="k">풋 벽 (지지)</div><div class="v put">${putWall?money(putWall):'—'}</div><div class="s">풋 OI ${fmt(pwOi)} · 깨지면 풋 쪽 가속 ▼</div></div>
     <div class="card"><div class="k">맥스페인 (자석)</div><div class="v neu">${mp?money(mp):'—'}</div><div class="s">현재가 대비 ${mpDist>=0?'+':''}${mpDist.toFixed(1)}%</div></div>
     <div class="card"><div class="k">콜 벽 (저항)</div><div class="v call">${callWall?money(callWall):'—'}</div><div class="s">콜 OI ${fmt(cwOi)} · 넘으면 콜 쪽 가속 ▲</div></div>`;
+
+  // ── 고급 지표 ──
+  const near=rows.filter(r=>Math.abs(r.k-c.spot)/c.spot<0.025&&r.iv>0);
+  const atmIv=near.length?near.reduce((a,r)=>a+r.iv,0)/near.length:0;
+  const otmP=rows.filter(r=>r.cp==='P'&&r.iv>0&&(c.spot-r.k)/c.spot>0.05&&(c.spot-r.k)/c.spot<0.15);
+  const otmC=rows.filter(r=>r.cp==='C'&&r.iv>0&&(r.k-c.spot)/c.spot>0.05&&(r.k-c.spot)/c.spot<0.15);
+  const pIv=otmP.length?otmP.reduce((a,r)=>a+r.iv,0)/otmP.length:0;
+  const cIv=otmC.length?otmC.reduce((a,r)=>a+r.iv,0)/otmC.length:0;
+  const skew=(pIv&&cIv)?(pIv-cIv)*100:null;
+
+  const todayKey2=(()=>{const n=new Date();return String(n.getFullYear()).slice(2)+String(n.getMonth()+1).padStart(2,'0')+String(n.getDate()).padStart(2,'0');})();
+  let zvol=0,zpc=null,allvol=0;
+  for(const e in c.byExp){
+    const s=c.byExp[e].reduce((a,r)=>a+r.v,0);
+    allvol+=s;
+    if(e===todayKey2){
+      zvol=s;
+      const zc=c.byExp[e].filter(r=>r.cp==='C').reduce((a,r)=>a+r.v,0);
+      const zp=c.byExp[e].filter(r=>r.cp==='P').reduce((a,r)=>a+r.v,0);
+      zpc=zc?zp/zc:null;
+    }
+  }
+  const zShare=allvol?zvol/allvol*100:0;
+
+  let oiDelta=null;
+  try{
+    const snapKey='oisnap_'+state.ticker+'_'+state.expiry;
+    const prev=JSON.parse(localStorage.getItem(snapKey)||'null');
+    const todayISO=new Date().toISOString().slice(0,10);
+    if(prev&&prev.date!==todayISO)oiDelta={p:poi-prev.poi,c:coi-prev.coi};
+    if(!prev||prev.date!==todayISO)localStorage.setItem(snapKey,JSON.stringify({date:todayISO,poi,coi}));
+  }catch(e){}
+
+  const ivPct=(atmIv*100);
+  const ivCls=ivPct>=80?'put':ivPct>=45?'neu':'call';
+  $('metrics2').innerHTML=`
+    <div class="card"><div class="k">ATM 내재변동성 (IV)</div><div class="v ${ivCls}">${atmIv?ivPct.toFixed(0)+'%':'—'}</div><div class="s">${ivPct>=80?'극단 공포·이벤트 반영':ivPct>=45?'높음 · 큰 변동 대기':'보통'}</div></div>
+    <div class="card"><div class="k">IV 스큐 (풋−콜)</div><div class="v ${skew==null?'':skew>8?'put':skew<-3?'call':'neu'}">${skew==null?'—':(skew>0?'+':'')+skew.toFixed(1)+'%p'}</div><div class="s">${skew==null?'표본 부족':skew>8?'하락 공포 프리미엄 큼':skew<-3?'상승 추격 수요':'중립 범위'}</div></div>
+    <div class="card"><div class="k">0DTE (오늘 만기) 비중</div><div class="v ${zvol?'neu':''}">${zvol?zShare.toFixed(0)+'%':'없음'}</div><div class="s">${zvol?`당일 ${fmt(zvol)}계약 · 풋/콜 ${zpc?zpc.toFixed(2):'—'}`:'오늘 만기 미상장'}</div></div>
+    <div class="card"><div class="k">OI 변화 (전 스냅샷 대비)</div><div class="v ${oiDelta?(oiDelta.p>oiDelta.c?'put':'call'):''}">${oiDelta?((oiDelta.p>=0?'풋+':'풋')+fmt(Math.abs(oiDelta.p))):'수집 중'}</div><div class="s">${oiDelta?`콜 ${oiDelta.c>=0?'+':'−'}${fmt(Math.abs(oiDelta.c))} · 풋 쌓이면 약세 지속`:'내일부터 비교 표시됨'}</div></div>`;
 
   const key=state.mode==='volume'?'v':'oi';
   const agg={};
