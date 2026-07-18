@@ -153,6 +153,27 @@ async function syncSave(){
   try{localStorage.setItem('oiStoreLocal',JSON.stringify(oiStore));}catch(e){}
   try{await fetch(SYNC_URL,{method:'PUT',headers:{'Content-Type':'application/json'},body});}catch(e){}
 }
+function recordAll(chain,ticker){
+  if(!oiStore||!chain||!chain.byExp)return;
+  const todayISO=new Date().toISOString().slice(0,10);
+  for(const e in chain.byExp){
+    const rows=chain.byExp[e];
+    const poi=rows.filter(r=>r.cp==='P').reduce((a,r)=>a+r.oi,0);
+    const coi=rows.filter(r=>r.cp==='C').reduce((a,r)=>a+r.oi,0);
+    const key=ticker+'_'+e;
+    let snap=oiStore[key];
+    if(!snap||!snap.d0){
+      snap={d0:{date:todayISO,poi,coi},d1:null};oiDirty=true;
+    }else if(snap.d0.date===todayISO){
+      if(snap.d0.poi!==poi||snap.d0.coi!==coi){snap.d0.poi=poi;snap.d0.coi=coi;oiDirty=true;}
+    }else{
+      snap.d1=snap.d0;
+      snap.d0={date:todayISO,poi,coi};oiDirty=true;
+    }
+    oiStore[key]=snap;
+  }
+  syncSave();
+}
 const ROUTES=[
   {wrap:u=>'https://r.jina.ai/'+u, opts:{headers:{'Accept':'application/json'}},
    unwrap:j=>(j&&j.data&&typeof j.data.content==='string')?JSON.parse(j.data.content):j},
@@ -327,21 +348,9 @@ function render(){
 
   let oiDelta=null;
   if(oiStore){
-    const key=state.ticker+'_'+state.expiry;
-    const todayISO=new Date().toISOString().slice(0,10);
-    let snap=oiStore[key];
-    if(!snap||!snap.d0){
-      snap={d0:{date:todayISO,poi,coi},d1:null};oiDirty=true;
-    }else if(snap.d0.date===todayISO){
-      if(snap.d0.poi!==poi||snap.d0.coi!==coi){snap.d0.poi=poi;snap.d0.coi=coi;oiDirty=true;}
-    }else{
-      snap.d1=snap.d0;
-      snap.d0={date:todayISO,poi,coi};oiDirty=true;
-    }
-    oiStore[key]=snap;
-    if(snap.d1)oiDelta={p:poi-snap.d1.poi,c:coi-snap.d1.coi,ref:snap.d1.date.slice(5)};
+    const snap=oiStore[state.ticker+'_'+state.expiry];
+    if(snap&&snap.d0&&snap.d1)oiDelta={p:snap.d0.poi-snap.d1.poi,c:snap.d0.coi-snap.d1.coi,ref:snap.d1.date.slice(5)};
   }
-  syncSave();
 
   const ivPct=(atmIv*100);
   const ivCls=ivPct>=80?'put':ivPct>=45?'neu':'call';
@@ -404,6 +413,7 @@ async function load(){
     const [chain,live]=await Promise.all([fetchTicker(t),fetchLive(t)]);
     if(live)chain.live=live;
     state.cache[t]=chain;
+    recordAll(chain,t);
     $('stamp').textContent='갱신 '+new Date().toLocaleTimeString('ko-KR');
     render();
   }catch(e){
@@ -433,9 +443,11 @@ async function addTicker(){
   if(TICKERS.includes(t)){state.ticker=t;renderTabs();state.cache[t]?render():load();$('tkInput').value='';return;}
   $('tkAdd').disabled=true;$('tkAdd').textContent='확인 중…';
   try{
+    if(!oiStore)await syncLoad();
     const [chain,live]=await Promise.all([fetchTicker(t),fetchLive(t)]);
     if(live)chain.live=live;
     state.cache[t]=chain;
+    recordAll(chain,t);
     TICKERS.push(t);saveTk();
     state.ticker=t;state.expiry=null;
     $('tkInput').value='';
